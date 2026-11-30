@@ -1,6 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Button, Input, Tooltip, message, theme as antdTheme } from "antd";
-import { AudioOutlined, BorderOutlined, CloseOutlined, RobotOutlined, SendOutlined } from "@ant-design/icons";
+import {
+  AudioOutlined,
+  BorderOutlined,
+  CloseOutlined,
+  FullscreenExitOutlined,
+  FullscreenOutlined,
+  RobotOutlined,
+  SendOutlined,
+} from "@ant-design/icons";
 import { ApiError } from "../../shared/api/client";
 import { useLanguage } from "../../shared/i18n/language";
 import { sendChat, transcribe } from "./aiApi";
@@ -25,6 +33,26 @@ const KeyboardIcon = () => (
 );
 
 const ROUND = { width: 56, height: 56, fontSize: 22, boxShadow: "0 4px 12px rgba(0,0,0,0.2)" } as const;
+
+// Fereastra chat-ului: mărimea de pornire și cea mai mică mărime
+type Size = { w: number; h: number };
+type Pos = { x: number; y: number };
+const DEFAULT_SIZE: Size = { w: 320, h: 380 };
+const MIN_SIZE: Size = { w: 300, h: 320 };
+// Distanța minimă de la marginea ecranului
+const EDGE = 8;
+
+// Locul de pornire: în colțul din dreapta jos, deasupra butoanelor rotunde
+const cornerPos = (size: Size): Pos => ({
+  x: window.innerWidth - size.w - 24,
+  y: window.innerHeight - size.h - 24 - 56 - 12,
+});
+
+// Fereastra nu iese din ecran, nici când ecranul se micșorează
+const clampPos = (pos: Pos, size: Size): Pos => ({
+  x: Math.max(EDGE, Math.min(pos.x, window.innerWidth - size.w - EDGE)),
+  y: Math.max(EDGE, Math.min(pos.y, window.innerHeight - size.h - EDGE)),
+});
 
 type Props = {
   /** Asistentul cere logare (POST /ai/chat e protejat). */
@@ -51,6 +79,17 @@ export default function AiAssistant({ signedIn, onReply }: Props) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  // Mărimea și locul ferestrei; null înseamnă „în colțul de jos”, până o mută utilizatorul
+  const [size, setSize] = useState<Size>(DEFAULT_SIZE);
+  const [pos, setPos] = useState<Pos | null>(null);
+  const [enlarged, setEnlarged] = useState(false);
+  // Mărimea și locul de dinainte de „Mărește”, ca să se poată reveni la ele
+  const beforeEnlargeRef = useRef<{ size: Size; pos: Pos | null } | null>(null);
+  const chatRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ dx: number; dy: number } | null>(null);
+  // La schimbarea mărimii ecranului fereastra se redesenează, ca să rămână înăuntru
+  const [, setViewport] = useState(0);
+
   const [voice, setVoice] = useState<Voice>("idle");
   const recorderRef = useRef<MediaRecorder | null>(null);
   const timerRef = useRef<number | undefined>(undefined);
@@ -71,6 +110,59 @@ export default function AiAssistant({ signedIn, onReply }: Props) {
     },
     [],
   );
+
+  useEffect(() => {
+    const onResize = () => setViewport((n) => n + 1);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // Utilizatorul poate trage de colțul din dreapta jos (CSS resize); noua mărime se ține minte
+  useEffect(() => {
+    const el = chatRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const next = { w: el.offsetWidth, h: el.offsetHeight };
+      setSize((prev) => (prev.w === next.w && prev.h === next.h ? prev : next));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [mode]);
+
+  const place = clampPos(pos ?? cornerPos(size), size);
+
+  // Mutarea ferestrei: se trage de bara de sus
+  const startDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return; // butoanele din bară nu mută fereastra
+    dragRef.current = { dx: e.clientX - place.x, dy: e.clientY - place.y };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const drag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    setPos(clampPos({ x: e.clientX - dragRef.current.dx, y: e.clientY - dragRef.current.dy }, size));
+  };
+  const endDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    dragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  };
+
+  // „Mărește”: fereastră mare în mijlocul ecranului; a doua apăsare o readuce cum era
+  const toggleEnlarge = () => {
+    if (enlarged && beforeEnlargeRef.current) {
+      setSize(beforeEnlargeRef.current.size);
+      setPos(beforeEnlargeRef.current.pos);
+      setEnlarged(false);
+      return;
+    }
+    beforeEnlargeRef.current = { size, pos };
+    const big = {
+      w: Math.min(720, window.innerWidth - 2 * EDGE),
+      h: Math.min(Math.round(window.innerHeight * 0.8), 760),
+    };
+    setSize(big);
+    setPos({ x: (window.innerWidth - big.w) / 2, y: (window.innerHeight - big.h) / 2 });
+    setEnlarged(true);
+  };
 
   const addError = (error: string) => setMessages((m) => [...m, { from: "ai", text: error, error: true }]);
 
@@ -183,11 +275,26 @@ export default function AiAssistant({ signedIn, onReply }: Props) {
     setMode("closed");
   };
 
+  // Textul din chat: mai mare decât înainte (era 13), iar în fereastra mărită și mai mare
+  const textSize = enlarged ? 20 : 17;
+
   const chat = (
     <div
+      ref={chatRef}
       style={{
-        width: 340,
-        maxWidth: "calc(100vw - 48px)",
+        position: "fixed",
+        left: place.x,
+        top: place.y,
+        zIndex: 1000,
+        boxSizing: "border-box", // mărimea include marginea, altfel fereastra ar crește singură la fiecare măsurare
+        fontFamily: token.fontFamily, // același font ca restul aplicației
+        width: size.w,
+        height: size.h,
+        minWidth: MIN_SIZE.w,
+        minHeight: MIN_SIZE.h,
+        maxWidth: `calc(100vw - ${2 * EDGE}px)`,
+        maxHeight: `calc(100vh - ${2 * EDGE}px)`,
+        resize: "both", // colțul din dreapta jos se poate trage ca să schimbi mărimea
         background: token.colorBgContainer,
         border: `1px solid ${token.colorBorderSecondary}`,
         borderRadius: 12,
@@ -197,12 +304,41 @@ export default function AiAssistant({ signedIn, onReply }: Props) {
         overflow: "hidden",
       }}
     >
-      <div style={{ padding: "10px 12px", fontWeight: 600, borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
-        <RobotOutlined /> {t.ai.title}
+      <div
+        title={t.ai.move}
+        onPointerDown={startDrag}
+        onPointerMove={drag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "6px 8px 6px 12px",
+          fontWeight: 600,
+          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+          cursor: "move",
+          userSelect: "none",
+          touchAction: "none",
+        }}
+      >
+        <RobotOutlined /> <span style={{ flex: 1, fontSize: textSize }}>{t.ai.title}</span>
+        <Tooltip title={enlarged ? t.ai.shrink : t.ai.enlarge}>
+          <Button
+            type="text"
+            size="small"
+            icon={enlarged ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+            aria-label={enlarged ? t.ai.shrink : t.ai.enlarge}
+            onClick={toggleEnlarge}
+          />
+        </Tooltip>
+        <Tooltip title={t.ai.close}>
+          <Button type="text" size="small" icon={<CloseOutlined />} aria-label={t.ai.close} onClick={close} />
+        </Tooltip>
       </div>
 
-      <div ref={listRef} style={{ height: 280, overflowY: "auto", padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-        {messages.length === 0 && <div style={{ color: token.colorTextSecondary, fontSize: 13 }}>{signedIn ? t.ai.hint : t.ai.signIn}</div>}
+      <div ref={listRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+        {messages.length === 0 && <div style={{ color: token.colorTextSecondary, fontSize: textSize }}>{signedIn ? t.ai.hint : t.ai.signIn}</div>}
         {messages.map((m, i) => (
           <div
             key={i}
@@ -211,7 +347,7 @@ export default function AiAssistant({ signedIn, onReply }: Props) {
               maxWidth: "85%",
               padding: "6px 10px",
               borderRadius: 10,
-              fontSize: 13,
+              fontSize: textSize,
               whiteSpace: "pre-wrap",
               background: m.from === "user" ? token.colorPrimaryBg : token.colorFillTertiary,
               color: m.error ? token.colorError : token.colorText,
@@ -220,22 +356,30 @@ export default function AiAssistant({ signedIn, onReply }: Props) {
             {m.text}
           </div>
         ))}
-        {voice === "recording" && <div style={{ color: token.colorError, fontSize: 13 }}>{t.ai.listening}</div>}
-        {voice === "transcribing" && <div style={{ color: token.colorTextSecondary, fontSize: 13 }}>{t.ai.transcribing}</div>}
-        {busy && <div style={{ color: token.colorTextSecondary, fontSize: 13 }}>{t.ai.thinking}</div>}
+        {voice === "recording" && <div style={{ color: token.colorError, fontSize: textSize }}>{t.ai.listening}</div>}
+        {voice === "transcribing" && <div style={{ color: token.colorTextSecondary, fontSize: textSize }}>{t.ai.transcribing}</div>}
+        {busy && <div style={{ color: token.colorTextSecondary, fontSize: textSize }}>{t.ai.thinking}</div>}
       </div>
 
       {signedIn && (
         <div style={{ display: "flex", gap: 8, padding: 12, borderTop: `1px solid ${token.colorBorderSecondary}` }}>
           <Input
             autoFocus
+            size={enlarged ? "large" : "middle"}
             value={text}
             maxLength={2000}
             placeholder={t.ai.placeholder}
             onChange={(e) => setText(e.target.value)}
             onPressEnter={send}
           />
-          <Button type="primary" icon={<SendOutlined />} aria-label={t.ai.send} loading={busy} onClick={send} />
+          <Button
+            type="primary"
+            size={enlarged ? "large" : "middle"}
+            icon={<SendOutlined />}
+            aria-label={t.ai.send}
+            loading={busy}
+            onClick={send}
+          />
         </div>
       )}
     </div>
