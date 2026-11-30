@@ -34,6 +34,7 @@ export type ApiRoomBooking = {
   ends_at: string;
   status: "confirmed" | "cancelled";
   created_at: string;
+  is_checked_in: boolean;
 };
 
 /** GET /meeting/getMeetingRoomsWithStatusByOfficeId: toate sălile, cu ocupat / liber. Ora fără fus = ora biroului. */
@@ -55,4 +56,9 @@ export function fetchMyRoomBookings() {
 
 export function cancelRoomBooking(id: number) {
   return request<ApiRoomBooking>(`/meeting/bookings/${id}/cancel`, { method: "PATCH" });
+}
+
+/** POST /meeting/bookings/{id}/check-in: confirmă prezența în sală, ca la locuri (de la 5 minute înainte de început). */
+export function checkInRoom(id: number) {
+  return request<ApiRoomBooking>(`/meeting/bookings/${id}/check-in`, { method: "POST" });
 }

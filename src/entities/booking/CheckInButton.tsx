@@ -1,7 +1,7 @@
 import { Button, Tag } from "antd";
 import { CheckCircleOutlined } from "@ant-design/icons";
 import type { Dayjs } from "dayjs";
-import { checkInOpensAt, checkInState } from "../../entities/booking/checkIn";
+import { checkInOpensAt, checkInState } from "./checkIn";
 import { useLanguage } from "../../shared/i18n/language";
 import { dayMonth } from "../../shared/i18n/format";
 
