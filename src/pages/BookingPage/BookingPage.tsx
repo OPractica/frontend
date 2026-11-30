@@ -7,7 +7,7 @@ import { SEATS, type SeatAttribute } from "../../features/floor-plan/floorPlanDa
 import { AiAssistant } from "../../features/ai-assistant";
 import { useNotifications } from "../../features/notifications/notifications";
 import { useAuth } from "../../features/auth/auth";
-import { intervalOf } from "../../entities/booking";
+import { intervalOf, timeLabel } from "../../entities/booking";
 import { createBooking, fetchMyBookings, inOfficeTime, officeTime, type ApiBooking } from "../../entities/booking/bookingsApi";
 import { fetchAvailability, fetchSeats } from "../../entities/seat/seatsApi";
 import { createRoomBooking, fetchRooms, roomEquipment, roomFits, type RoomStatus } from "../../entities/meeting-room/roomsApi";
@@ -17,7 +17,6 @@ import { useLanguage } from "../../shared/i18n/language";
 import { dayMonth, floorName, placeName } from "../../shared/i18n/format";
 
 const ORANGE = "#ff7900";
-const pad = (h: number) => String(h).padStart(2, "0");
 
 type Props = {
   office: Office;
@@ -90,8 +89,8 @@ export default function BookingPage({ office, floor, onChangeFloor }: Props) {
     const { date, from, to } = intervalOf(selection);
     let cancelled = false;
 
-    const fromDate = `${date}T${pad(from)}:00:00`;
-    const toDate = `${date}T${pad(to)}:00:00`;
+    const fromDate = `${date}T${timeLabel(from)}:00`;
+    const toDate = `${date}T${timeLabel(to)}:00`;
     // Locurile și sălile au endpoint-uri separate; harta le arată împreună
     Promise.all([fetchAvailability(fromDate, toDate), fetchRooms(fromDate, toDate).catch(() => [])])
       .then(([seats, roomRows]) => {
@@ -194,14 +193,14 @@ export default function BookingPage({ office, floor, onChangeFloor }: Props) {
       return;
     }
 
-    const when = `${dayMonth(sel.date)}, ${pad(interval.from)}:00–${pad(interval.to)}:00`;
+    const when = `${dayMonth(sel.date)}, ${timeLabel(interval.from)}–${timeLabel(interval.to)}`;
     messageApi.success(t.booking.booked(name, when));
     push({
       kind: "booked",
       place: selectedPlace,
       date: interval.date,
-      from: `${pad(interval.from)}:00`,
-      to: `${pad(interval.to)}:00`,
+      from: timeLabel(interval.from),
+      to: timeLabel(interval.to),
       floorId: floor.id,
     });
     setPlace(null); // după rezervare, locul se deselectează

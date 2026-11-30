@@ -2,6 +2,7 @@ import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
 import { request } from "../../shared/api/client";
+import { timeLabel } from "./bookings";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -20,9 +21,9 @@ export type ApiBooking = {
   created_at: string;
 };
 
-// "2026-11-12", 9 -> "2026-11-12T09:00:00+02:00"
+// "2026-11-12", 9 -> "2026-11-12T09:00:00+02:00"; 9.25 -> "2026-11-12T09:15:00+02:00"
 export function officeTime(date: string, hour: number): string {
-  return dayjs.tz(`${date} ${String(hour).padStart(2, "0")}:00`, OFFICE_TZ).format();
+  return dayjs.tz(`${date} ${timeLabel(hour)}`, OFFICE_TZ).format();
 }
 
 export function createBooking(seatId: number, startsAt: string, endsAt: string) {

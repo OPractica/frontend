@@ -4,6 +4,7 @@ export {
   overlaps,
   bookedPlaces,
   describeBooking,
+  timeLabel,
   DAY_FROM,
   DAY_TO,
 } from './bookings';

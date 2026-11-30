@@ -4,9 +4,9 @@ import { createContext, createElement, useContext, useEffect, useState, type Rea
 export interface Interval {
   /** Data în format AAAA-LL-ZZ. */
   date: string;
-  /** Ora de start (9–18). */
+  /** Ora de start (9–18); fracțiile sunt minute: 9.25 = 09:15. */
   from: number;
-  /** Ora de final (10–19). */
+  /** Ora de final (10–19); fracțiile sunt minute: 9.5 = 09:30. */
   to: number;
 }
 
@@ -28,17 +28,26 @@ export const DAY_TO = 18;
 export interface SelectionLike {
   date: { format(pattern: string): string };
   hourly: boolean;
+  /** Rezervare pe minute, din 15 în 15 minute. */
+  minutes?: boolean;
   from: number;
   to: number;
 }
 
 const pad = (h: number) => String(h).padStart(2, '0');
 
+/** Ora ca text: 9 -> „09:00”, 9.25 -> „09:15”. */
+export function timeLabel(h: number): string {
+  const total = Math.round(h * 60);
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}
+
 export function intervalOf(sel: SelectionLike): Interval {
   const date = sel.date.format('YYYY-MM-DD');
-  if (!sel.hourly) return { date, from: DAY_FROM, to: DAY_TO };
-  // Un interval invalid (final înainte de start) este tratat ca o oră întreagă.
-  return { date, from: sel.from, to: Math.max(sel.to, sel.from + 1) };
+  if (!sel.hourly && !sel.minutes) return { date, from: DAY_FROM, to: DAY_TO };
+  // Un interval invalid (final înainte de start) este tratat ca un pas: o oră sau 15 minute.
+  const step = sel.minutes ? 0.25 : 1;
+  return { date, from: sel.from, to: Math.max(sel.to, sel.from + step) };
 }
 
 /** Două intervale se suprapun doar în aceeași zi și dacă se intersectează în timp. */
@@ -58,7 +67,7 @@ export function bookedPlaces(bookings: readonly Booking[], interval: Interval, f
 /** De exemplu „04.11, 10:00–14:00”. */
 export function describeBooking(b: Interval): string {
   const [, month, day] = b.date.split('-');
-  return `${day}.${month}, ${pad(b.from)}:00–${pad(b.to)}:00`;
+  return `${day}.${month}, ${timeLabel(b.from)}–${timeLabel(b.to)}`;
 }
 
 /* ---------- Salvare în browser (până există backend) ---------- */
