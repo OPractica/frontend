@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import dayjs from "dayjs";
 import { Button, Drawer, Empty, List } from "antd";
 import { CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined } from "@ant-design/icons";
-import { useBookings } from "../../entities/booking/bookings";
+import { timeLabel, useBookings } from "../../entities/booking/bookings";
 import { useLanguage } from "../../shared/i18n/language";
 import { dayMonth, floorName, placeName } from "../../shared/i18n/format";
 import { locationOf } from "../../entities/office/offices";
@@ -38,7 +38,6 @@ type NotificationsApi = {
 const NotificationsContext = createContext<NotificationsApi | null>(null);
 // v2: notificările țin date, nu text (cele din v1 erau texte gata scrise și nu se pot traduce)
 const storageKey = (email: string) => `workplace-booking.notifications.v2.${email}`;
-const pad = (h: number) => String(h).padStart(2, "0");
 
 function load(email: string): Notice[] {
   try {
@@ -115,14 +114,14 @@ export function RemindersWatcher({ userEmail }: { userEmail: string }) {
     const now = new Date();
     const today = dayjs(now).format("YYYY-MM-DD");
     bookings.forEach((b) => {
-      if (b.userId === userEmail && b.date === today && b.to > now.getHours()) {
+      if (b.userId === userEmail && b.date === today && b.to > now.getHours() + now.getMinutes() / 60) {
         push({
           id: `reminder-${b.id}`,
           kind: "reminder",
           place: b.placeId,
           date: b.date,
-          from: `${pad(b.from)}:00`,
-          to: `${pad(b.to)}:00`,
+          from: timeLabel(b.from),
+          to: timeLabel(b.to),
         });
       }
     });

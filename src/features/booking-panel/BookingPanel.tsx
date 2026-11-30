@@ -4,11 +4,13 @@ import dayjs, { type Dayjs } from "dayjs";
 import { Calendar } from "../../shared/ui/molecules/Calendar";
 import { useLanguage } from "../../shared/i18n/language";
 import { dayMonth } from "../../shared/i18n/format";
+import { timeLabel } from "../../entities/booking";
 
 export type BookingSelection = {
   date: Dayjs;
   hourly: boolean;
-  from: number; // ora de start (doar pentru rezervarea pe ore)
+  minutes: boolean; // rezervare din 15 în 15 minute
+  from: number; // ora de start (pe ore sau pe minute); 9.25 = 09:15
   to: number; // ora de final
 };
 
@@ -24,10 +26,10 @@ type Props = {
 };
 
 // Orele posibile: 9..18
-const HOURS = Array.from({ length: 10 }, (_, i) => 9 + i).map((h) => ({
-  value: h,
-  label: `${String(h).padStart(2, "0")}:00`,
-}));
+const HOURS = Array.from({ length: 10 }, (_, i) => 9 + i).map((h) => ({ value: h, label: timeLabel(h) }));
+
+// Pe minute: din 15 în 15 minute, 09:00..18:00 (cea mai scurtă rezervare este de 15 minute)
+const QUARTERS = Array.from({ length: 37 }, (_, i) => 9 + i * 0.25).map((h) => ({ value: h, label: timeLabel(h) }));
 
 // Regulile de rezervare: nu în trecut, nu sâmbăta și duminica.
 const isDisabled = (d: Dayjs) => d.isBefore(dayjs(), "day") || d.day() === 0 || d.day() === 6;
@@ -39,36 +41,54 @@ const firstWorkingDay = (): Dayjs => {
   return d;
 };
 
-const pad = (h: number) => String(h).padStart(2, "0");
-
 export default function BookingPanel({ placeLabel, placeDetails, onBook, onSelectionChange, initial }: Props) {
   const { token } = antdTheme.useToken();
   const { t } = useLanguage();
   const [date, setDate] = useState<Dayjs>(initial?.date ?? firstWorkingDay());
   const [hourly, setHourly] = useState(initial?.hourly ?? false);
+  const [minutes, setMinutes] = useState(initial?.minutes ?? false);
   const [from, setFrom] = useState(initial?.from ?? 9);
   const [to, setTo] = useState(initial?.to ?? 18);
 
   useEffect(() => {
-    onSelectionChange?.({ date, hourly, from, to });
-  }, [date, hourly, from, to, onSelectionChange]);
+    onSelectionChange?.({ date, hourly, minutes, from, to });
+  }, [date, hourly, minutes, from, to, onSelectionChange]);
 
-  const invalidRange = hourly && to <= from;
+  // „Pe ore” și „Pe minute” nu pot fi pornite în același timp
+  const toggleHourly = (on: boolean) => {
+    setHourly(on);
+    if (on && minutes) {
+      // Din minute înapoi la ore întregi: startul în jos, finalul în sus
+      setMinutes(false);
+      setFrom(Math.floor(from));
+      setTo(Math.min(18, Math.ceil(to)));
+    }
+  };
+  const toggleMinutes = (on: boolean) => {
+    setMinutes(on);
+    if (on) setHourly(false);
+  };
+
+  const custom = hourly || minutes;
+  const invalidRange = custom && to <= from;
   const canBook = placeLabel !== null && !invalidRange;
-  const when = hourly ? `${pad(from)}:00–${pad(to)}:00` : "09:00–18:00";
+  const when = custom ? `${timeLabel(from)}–${timeLabel(to)}` : "09:00–18:00";
+  const options = minutes ? QUARTERS : HOURS;
 
   return (
     <div style={{ width: 320 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-        <Switch checked={hourly} onChange={setHourly} />
+        <Switch checked={hourly} onChange={toggleHourly} />
         <span>{t.panel.hourly}</span>
+        <Switch checked={minutes} onChange={toggleMinutes} style={{ marginLeft: 12 }} />
+        <span>{t.panel.minutes}</span>
       </div>
 
-      {hourly && (
+      {custom && (
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-          <Select value={from} onChange={setFrom} options={HOURS} style={{ width: 100 }} />
+          <Select value={from} onChange={setFrom} options={options} style={{ width: 100 }} />
           <span>{t.panel.to}</span>
-          <Select value={to} onChange={setTo} options={HOURS} style={{ width: 100 }} />
+          <Select value={to} onChange={setTo} options={options} style={{ width: 100 }} />
         </div>
       )}
       {invalidRange && <div style={{ color: "#cf1322", marginBottom: 8 }}>{t.panel.invalidRange}</div>}
@@ -82,7 +102,7 @@ export default function BookingPanel({ placeLabel, placeDetails, onBook, onSelec
         {placeLabel && placeDetails && <div style={{ marginTop: 6 }}>{placeDetails}</div>}
       </div>
 
-      <Button type="primary" block disabled={!canBook} onClick={() => onBook({ date, hourly, from, to })}>
+      <Button type="primary" block disabled={!canBook} onClick={() => onBook({ date, hourly, minutes, from, to })}>
         {t.panel.book}
       </Button>
     </div>

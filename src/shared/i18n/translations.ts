@@ -20,6 +20,7 @@ const en = {
   },
   panel: {
     hourly: "Hourly",
+    minutes: "By minutes",
     to: "to",
     invalidRange: "End time must be after start time",
     selectedPlace: (date: string, place: string, time: string) => `Selected ${date}, place ${place}, ${time}`,
@@ -214,6 +215,7 @@ const ro: Dict = {
   },
   panel: {
     hourly: "Pe ore",
+    minutes: "Pe minute",
     to: "până la",
     invalidRange: "Ora de sfârșit trebuie să fie după ora de început",
     selectedPlace: (date, place, time) => `Selectat ${date}, locul ${place}, ${time}`,
@@ -404,6 +406,7 @@ const ru: Dict = {
   },
   panel: {
     hourly: "По часам",
+    minutes: "По минутам",
     to: "до",
     invalidRange: "Время окончания должно быть позже времени начала",
     selectedPlace: (date, place, time) => `Выбрано ${date}, место ${place}, ${time}`,
