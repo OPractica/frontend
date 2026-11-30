@@ -148,9 +148,9 @@ export default function MyBookingsPage() {
     { title: t.mine.location, key: "location", render: () => locationOf(BOOKABLE_FLOOR_ID, (f) => floorName(t, f)) },
     { title: t.mine.date, key: "date", render: (_, b) => longDate(inOfficeTime(b.starts_at)) },
     { title: t.mine.time, key: "time", render: (_, b) => timeOf(b) },
-    { title: "", key: "status", render: () => <Tag color="orange">{t.mine.upcoming}</Tag> },
+    { title: t.mine.status, key: "status", render: () => <Tag color="orange">{t.mine.upcoming}</Tag> },
     {
-      title: "",
+      title: t.mine.checkIn,
       key: "checkin",
       // Check-in există doar pentru locuri; la săli coloana rămâne goală
       render: (_, b) =>
@@ -165,9 +165,8 @@ export default function MyBookingsPage() {
         ),
     },
     {
-      title: "",
+      title: t.mine.actions,
       key: "actions",
-      align: "right",
       render: (_, b) => (
         <Popconfirm
           title={t.mine.confirm}
