@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { Button, Popconfirm, Table, Tag, Typography, message, theme as antdTheme, type TableColumnsType } from "antd";
 import { cancelBooking, checkIn, fetchMyBookings, inOfficeTime } from "../../entities/booking/bookingsApi";
 import { checkInState } from "../../entities/booking/checkIn";
+import CheckInButton from "../../entities/booking/CheckInButton";
 import { locationOf } from "../../entities/office/offices";
 import { fetchSeats } from "../../entities/seat/seatsApi";
-import { cancelRoomBooking, fetchMyRoomBookings, fetchRooms } from "../../entities/meeting-room/roomsApi";
+import { cancelRoomBooking, checkInRoom, fetchMyRoomBookings, fetchRooms } from "../../entities/meeting-room/roomsApi";
 import { useAuth } from "../../features/auth/auth";
 import { useNotifications } from "../../features/notifications/notifications";
-import { CheckInButton } from "../../features/check-in";
 import { ApiError } from "../../shared/api/client";
 import { useLanguage } from "../../shared/i18n/language";
 import { floorName, longDate, placeName } from "../../shared/i18n/format";
@@ -15,7 +15,7 @@ import { floorName, longDate, placeName } from "../../shared/i18n/format";
 // Backendul are locuri doar pentru etajul cu plan desenat
 const BOOKABLE_FLOOR_ID = "zity-mall-7";
 
-/** Un rând din tabel: o rezervare de loc sau de sală. Sălile nu au check-in. */
+/** Un rând din tabel: o rezervare de loc sau de sală; ambele au check-in. */
 type Row = {
   key: string;
   kind: "seat" | "room";
@@ -42,7 +42,7 @@ export default function MyBookingsPage() {
   // Crește după fiecare anulare, ca lista să fie cerută din nou
   const [reload, setReload] = useState(0);
   // Rezervarea pentru care se trimite acum check-in-ul
-  const [checkingId, setCheckingId] = useState<number | null>(null);
+  const [checkingId, setCheckingId] = useState<string | null>(null);
 
   // Ora de acum, actualizată la 30 de secunde, ca butonul de check-in să-și schimbe singur starea
   const [now, setNow] = useState(() => inOfficeTime(new Date().toISOString()));
@@ -54,7 +54,7 @@ export default function MyBookingsPage() {
   // O rezervare fără check-in la timp e anulată de backend în cel mult un minut;
   // cât timp există una expirată, lista se cere din nou, ca ea să dispară.
   const hasExpired = bookings.some(
-    (b) => b.kind === "seat" && checkInState(inOfficeTime(b.starts_at), now, b.is_checked_in) === "expired"
+    (b) => checkInState(inOfficeTime(b.starts_at), now, b.is_checked_in) === "expired"
   );
   useEffect(() => {
     if (!hasExpired) return;
@@ -85,7 +85,6 @@ export default function MyBookingsPage() {
             key: `room-${b.id}`,
             kind: "room" as const,
             place: roomLabels[b.room_id] ?? `#${b.room_id}`,
-            is_checked_in: false,
           })),
         ];
         rows.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
@@ -125,15 +124,15 @@ export default function MyBookingsPage() {
   };
 
   const handleCheckIn = async (b: Row) => {
-    setCheckingId(b.id);
+    setCheckingId(b.key);
     try {
-      const updated = await checkIn(b.id);
+      const updated = b.kind === "seat" ? await checkIn(b.id) : await checkInRoom(b.id);
       setBookings((prev) => prev.map((x) => (x.key === b.key ? { ...x, is_checked_in: updated.is_checked_in } : x)));
       messageApi.success(t.checkIn.success(placeOf(b)));
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
       if (status === 422) messageApi.error(t.checkIn.notYet);
-      else if (status === 400 || status === 404) {
+      else if (status === 400 || status === 404 || status === 409) {
         // fereastra a trecut, rezervarea a fost anulată sau confirmată deja: lista se ia din nou
         messageApi.error(t.checkIn.notPossible);
         setReload((n) => n + 1);
@@ -152,17 +151,15 @@ export default function MyBookingsPage() {
     {
       title: t.mine.checkIn,
       key: "checkin",
-      // Check-in există doar pentru locuri; la săli coloana rămâne goală
-      render: (_, b) =>
-        b.kind === "seat" && (
-          <CheckInButton
-            start={inOfficeTime(b.starts_at)}
-            now={now}
-            checkedIn={b.is_checked_in}
-            busy={checkingId === b.id}
-            onCheckIn={() => handleCheckIn(b)}
-          />
-        ),
+      render: (_, b) => (
+        <CheckInButton
+          start={inOfficeTime(b.starts_at)}
+          now={now}
+          checkedIn={b.is_checked_in}
+          busy={checkingId === b.key}
+          onCheckIn={() => handleCheckIn(b)}
+        />
+      ),
     },
     {
       title: t.mine.actions,
