@@ -67,7 +67,7 @@ type Props = {
  * iar textul recunoscut apare în același chat și pleacă la asistent, ca un mesaj scris.
  */
 export default function AiAssistant({ signedIn, onReply }: Props) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token } = antdTheme.useToken();
   const [messageApi, contextHolder] = message.useMessage();
 
@@ -196,7 +196,7 @@ export default function AiAssistant({ signedIn, onReply }: Props) {
   const handleAudio = async (audio: Blob) => {
     setVoice("transcribing");
     try {
-      const q = (await transcribe(audio)).transcription.trim();
+      const q = (await transcribe(audio, lang)).transcription.trim();
       // La liniște sau zgomot, recunoașterea poate întoarce doar semne („.”); fără nicio literă nu e un mesaj
       if (!/\p{L}/u.test(q)) addError(t.ai.voiceNotUnderstood);
       else if (q.length > MAX_TEXT) addError(t.ai.voiceTooLong);

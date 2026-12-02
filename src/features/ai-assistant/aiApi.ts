@@ -1,4 +1,5 @@
 import { request } from "../../shared/api/client";
+import type { Lang } from "../../shared/i18n/language";
 
 /** Răspunsul asistentului: textul și id-ul conversației, care se trimite înapoi la mesajul următor. */
 export type ChatReply = { answer: string; session_id: string };
@@ -22,10 +23,14 @@ function fileName(type: string) {
   return "recording.webm";
 }
 
-/** POST /voice/transcribe: înregistrarea se trimite ca fișier (multipart/form-data), limba se detectează automat. */
-export function transcribe(audio: Blob) {
+/**
+ * POST /voice/transcribe: înregistrarea se trimite ca fișier (multipart/form-data).
+ * Cu interfața în română limba se trimite explicit: altfel Whisper ia uneori româna drept rusă
+ * și o scrie cu litere chirilice. Pentru celelalte limbi o detectează automat.
+ */
+export function transcribe(audio: Blob, lang: Lang) {
   const form = new FormData();
   form.append("file", audio, fileName(audio.type));
-  form.append("language", "auto");
+  form.append("language", lang === "ro" ? "ro" : "auto");
   return request<VoiceReply>("/voice/transcribe", { method: "POST", body: form });
 }
