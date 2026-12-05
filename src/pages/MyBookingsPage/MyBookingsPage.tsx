@@ -1,11 +1,19 @@
 import { useEffect, useState } from "react";
-import { Button, Popconfirm, Table, Tag, Typography, message, theme as antdTheme, type TableColumnsType } from "antd";
+import { Button, Popconfirm, Popover, Space, Table, Tag, Tooltip, Typography, message, theme as antdTheme, type TableColumnsType } from "antd";
+import { RetweetOutlined } from "@ant-design/icons";
 import { cancelBooking, checkIn, fetchMyBookings, inOfficeTime } from "../../entities/booking/bookingsApi";
 import { checkInState } from "../../entities/booking/checkIn";
 import CheckInButton from "../../entities/booking/CheckInButton";
 import { locationOf } from "../../entities/office/offices";
 import { fetchSeats } from "../../entities/seat/seatsApi";
-import { cancelRoomBooking, checkInRoom, fetchMyRoomBookings, fetchRooms } from "../../entities/meeting-room/roomsApi";
+import {
+  cancelRoomBooking,
+  cancelRoomSeries,
+  checkInRoom,
+  fetchMyRoomBookings,
+  fetchRooms,
+  type Person,
+} from "../../entities/meeting-room/roomsApi";
 import { useAuth } from "../../features/auth/auth";
 import { useNotifications } from "../../features/notifications/notifications";
 import { ApiError } from "../../shared/api/client";
@@ -24,6 +32,10 @@ type Row = {
   starts_at: string;
   ends_at: string;
   is_checked_in: boolean;
+  // Doar pentru săli
+  subject?: string;
+  attendees?: Person[];
+  series_id?: string | null;
 };
 
 const timeOf = (b: Row) =>
@@ -104,21 +116,26 @@ export default function MyBookingsPage() {
 
   const placeOf = (b: Row) => placeName(t, b.place);
 
-  const handleCancel = async (b: Row) => {
+  // Cu `wholeSeries` se anulează toate ședințele seriei care nu s-au încheiat încă
+  const handleCancel = async (b: Row, wholeSeries = false) => {
+    let cancelled: { starts_at: string; ends_at: string }[] = [b];
     try {
       if (b.kind === "seat") await cancelBooking(b.id);
+      else if (wholeSeries && b.series_id) cancelled = await cancelRoomSeries(b.series_id);
       else await cancelRoomBooking(b.id);
     } catch {
       messageApi.error(t.mine.cancelFailed);
       return;
     }
-    const start = inOfficeTime(b.starts_at);
-    push({
-      kind: "cancelled",
-      place: b.place,
-      date: start.format("YYYY-MM-DD"),
-      from: start.format("HH:mm"),
-      to: inOfficeTime(b.ends_at).format("HH:mm"),
+    cancelled.forEach((c) => {
+      const start = inOfficeTime(c.starts_at);
+      push({
+        kind: "cancelled",
+        place: b.place,
+        date: start.format("YYYY-MM-DD"),
+        from: start.format("HH:mm"),
+        to: inOfficeTime(c.ends_at).format("HH:mm"),
+      });
     });
     setReload((n) => n + 1);
   };
@@ -143,7 +160,37 @@ export default function MyBookingsPage() {
   };
 
   const columns: TableColumnsType<Row> = [
-    { title: t.mine.place, key: "place", render: (_, b) => placeOf(b) },
+    {
+      title: t.mine.place,
+      key: "place",
+      render: (_, b) => (
+        <Space size={6}>
+          {placeOf(b)}
+          {b.series_id && (
+            <Tooltip title={t.mine.series}>
+              <RetweetOutlined aria-label={t.mine.series} style={{ color: token.colorPrimary }} />
+            </Tooltip>
+          )}
+        </Space>
+      ),
+    },
+    { title: t.mine.subject, key: "subject", render: (_, b) => b.subject || "—" },
+    {
+      title: t.mine.attendees,
+      key: "attendees",
+      render: (_, b) =>
+        b.attendees && b.attendees.length > 0 ? (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4, maxWidth: 260 }}>
+            {b.attendees.map((p) => (
+              <Tooltip key={p.id} title={p.email}>
+                <Tag style={{ marginInlineEnd: 0 }}>{p.full_name}</Tag>
+              </Tooltip>
+            ))}
+          </div>
+        ) : (
+          "—"
+        ),
+    },
     { title: t.mine.location, key: "location", render: () => locationOf(BOOKABLE_FLOOR_ID, (f) => floorName(t, f)) },
     { title: t.mine.date, key: "date", render: (_, b) => longDate(inOfficeTime(b.starts_at)) },
     { title: t.mine.time, key: "time", render: (_, b) => timeOf(b) },
@@ -164,18 +211,39 @@ export default function MyBookingsPage() {
     {
       title: t.mine.actions,
       key: "actions",
-      render: (_, b) => (
-        <Popconfirm
-          title={t.mine.confirm}
-          okText={t.mine.confirmOk}
-          cancelText={t.mine.keep}
-          onConfirm={() => handleCancel(b)}
-        >
-          <Button size="small" danger>
-            {t.mine.cancel}
-          </Button>
-        </Popconfirm>
-      ),
+      render: (_, b) =>
+        b.series_id ? (
+          // O ședință dintr-o serie: doar aceasta sau toată seria
+          <Popover
+            trigger="click"
+            title={t.mine.cancelWhich}
+            content={
+              <Space>
+                <Button size="small" onClick={() => handleCancel(b)}>
+                  {t.mine.cancelOne}
+                </Button>
+                <Button size="small" danger onClick={() => handleCancel(b, true)}>
+                  {t.mine.cancelSeries}
+                </Button>
+              </Space>
+            }
+          >
+            <Button size="small" danger>
+              {t.mine.cancel}
+            </Button>
+          </Popover>
+        ) : (
+          <Popconfirm
+            title={t.mine.confirm}
+            okText={t.mine.confirmOk}
+            cancelText={t.mine.keep}
+            onConfirm={() => handleCancel(b)}
+          >
+            <Button size="small" danger>
+              {t.mine.cancel}
+            </Button>
+          </Popconfirm>
+        ),
     },
   ];
 
