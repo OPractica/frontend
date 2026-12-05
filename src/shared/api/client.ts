@@ -51,7 +51,7 @@ async function refreshTokens(): Promise<boolean> {
   return true;
 }
 
-export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function sendWithRefresh(path: string, options: RequestInit): Promise<Response> {
   let res = await send(path, options);
 
   // Token expirat: se cere unul nou și se repetă cererea o singură dată
@@ -62,14 +62,27 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     });
     if (await refreshing) res = await send(path, options);
   }
+  return res;
+}
+
+async function apiError(res: Response): Promise<ApiError> {
+  const data = await res.json().catch(() => null);
+  const detail = typeof data?.detail === "string" ? data.detail : "Request failed";
+  const code = typeof data?.code === "string" ? data.code : "";
+  return new ApiError(res.status, detail, code);
+}
+
+export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await sendWithRefresh(path, options);
 
   if (res.status === 204) return undefined as T;
+  if (!res.ok) throw await apiError(res);
+  return (await res.json().catch(() => null)) as T;
+}
 
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const detail = typeof data?.detail === "string" ? data.detail : "Request failed";
-    const code = typeof data?.code === "string" ? data.code : "";
-    throw new ApiError(res.status, detail, code);
-  }
-  return data as T;
+/** Ca request, dar răspunsul e un fișier (de exemplu sunetul de la POST /ai/speak). */
+export async function requestBlob(path: string, options: RequestInit = {}): Promise<Blob> {
+  const res = await sendWithRefresh(path, options);
+  if (!res.ok) throw await apiError(res);
+  return res.blob();
 }
