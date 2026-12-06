@@ -5,6 +5,7 @@ import { Calendar } from "../../shared/ui/molecules/Calendar";
 import { useLanguage } from "../../shared/i18n/language";
 import { dayMonth } from "../../shared/i18n/format";
 import { timeLabel } from "../../entities/booking";
+import { isClosedDay } from "../../entities/booking/holidays";
 
 export type BookingSelection = {
   date: Dayjs;
@@ -17,6 +18,8 @@ export type BookingSelection = {
 type Props = {
   placeLabel: string | null; // locul ales pe hartă (deocamdată null)
   placeDetails?: ReactNode; // afișat sub locul ales, de exemplu capacitatea și echipamentul sălii
+  form?: ReactNode; // câmpuri în plus înainte de buton, de exemplu detaliile ședinței pentru o sală
+  bookDisabled?: boolean; // de exemplu cât timp ședința nu are subiect
   onBook: (selection: BookingSelection) => void;
   // Anunță pagina de fiecare dată când se schimbă data sau orele, ca harta să arate ce e liber.
   // Trebuie să fie o funcție stabilă (de exemplu setState), altfel se reapelează la fiecare randare.
@@ -31,17 +34,17 @@ const HOURS = Array.from({ length: 10 }, (_, i) => 9 + i).map((h) => ({ value: h
 // Pe minute: din 15 în 15 minute, 09:00..18:00 (cea mai scurtă rezervare este de 15 minute)
 const QUARTERS = Array.from({ length: 37 }, (_, i) => 9 + i * 0.25).map((h) => ({ value: h, label: timeLabel(h) }));
 
-// Regulile de rezervare: nu în trecut, nu sâmbăta și duminica.
-const isDisabled = (d: Dayjs) => d.isBefore(dayjs(), "day") || d.day() === 0 || d.day() === 6;
+// Regulile de rezervare: nu în trecut, nu sâmbăta și duminica, nu de sărbători.
+const isDisabled = (d: Dayjs) => d.isBefore(dayjs(), "day") || isClosedDay(d);
 
 // Ziua de start: azi, sau prima zi lucrătoare după azi.
 const firstWorkingDay = (): Dayjs => {
   let d = dayjs();
-  while (d.day() === 0 || d.day() === 6) d = d.add(1, "day");
+  while (isClosedDay(d)) d = d.add(1, "day");
   return d;
 };
 
-export default function BookingPanel({ placeLabel, placeDetails, onBook, onSelectionChange, initial }: Props) {
+export default function BookingPanel({ placeLabel, placeDetails, form, bookDisabled, onBook, onSelectionChange, initial }: Props) {
   const { token } = antdTheme.useToken();
   const { t } = useLanguage();
   const [date, setDate] = useState<Dayjs>(initial?.date ?? firstWorkingDay());
@@ -71,7 +74,7 @@ export default function BookingPanel({ placeLabel, placeDetails, onBook, onSelec
 
   const custom = hourly || minutes;
   const invalidRange = custom && to <= from;
-  const canBook = placeLabel !== null && !invalidRange;
+  const canBook = placeLabel !== null && !invalidRange && !bookDisabled;
   const when = custom ? `${timeLabel(from)}–${timeLabel(to)}` : "09:00–18:00";
   const options = minutes ? QUARTERS : HOURS;
 
@@ -101,6 +104,8 @@ export default function BookingPanel({ placeLabel, placeDetails, onBook, onSelec
           : t.panel.selectPlace(dayMonth(date))}
         {placeLabel && placeDetails && <div style={{ marginTop: 6 }}>{placeDetails}</div>}
       </div>
+
+      {placeLabel && form && <div style={{ marginBottom: 12 }}>{form}</div>}
 
       <Button type="primary" block disabled={!canBook} onClick={() => onBook({ date, hourly, minutes, from, to })}>
         {t.panel.book}
