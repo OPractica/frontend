@@ -36,13 +36,15 @@ type Row = {
   subject?: string;
   attendees?: Person[];
   series_id?: string | null;
+  /** Ședința e a altcuiva, iar eu sunt invitat: o vede, dar n-o anulează și nu face check-in. */
+  organizer?: Person | null;
 };
 
 const timeOf = (b: Row) =>
   `${inOfficeTime(b.starts_at).format("HH:mm")}–${inOfficeTime(b.ends_at).format("HH:mm")}`;
 
 export default function MyBookingsPage() {
-  const { isGuest } = useAuth();
+  const { user, isGuest } = useAuth();
   const { t } = useLanguage();
   const { push } = useNotifications();
   const [messageApi, contextHolder] = message.useMessage();
@@ -97,6 +99,7 @@ export default function MyBookingsPage() {
             key: `room-${b.id}`,
             kind: "room" as const,
             place: roomLabels[b.room_id] ?? `#${b.room_id}`,
+            organizer: b.organizer.email.toLowerCase() === user.email.toLowerCase() ? null : b.organizer,
           })),
         ];
         rows.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
@@ -112,7 +115,7 @@ export default function MyBookingsPage() {
     return () => {
       cancelled = true;
     };
-  }, [isGuest, reload, messageApi, t]);
+  }, [isGuest, user.email, reload, messageApi, t]);
 
   const placeOf = (b: Row) => placeName(t, b.place);
 
@@ -166,6 +169,13 @@ export default function MyBookingsPage() {
       render: (_, b) => (
         <Space size={6}>
           {placeOf(b)}
+          {b.organizer && (
+            <Tooltip title={t.mine.organizer(b.organizer.full_name)}>
+              <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                {t.mine.invited}
+              </Tag>
+            </Tooltip>
+          )}
           {b.series_id && (
             <Tooltip title={t.mine.series}>
               <RetweetOutlined aria-label={t.mine.series} style={{ color: token.colorPrimary }} />
@@ -179,7 +189,9 @@ export default function MyBookingsPage() {
       title: t.mine.attendees,
       key: "attendees",
       render: (_, b) =>
-        b.attendees && b.attendees.length > 0 ? (
+        b.organizer ? (
+          <Typography.Text type="secondary">{t.mine.organizer(b.organizer.full_name)}</Typography.Text>
+        ) : b.attendees && b.attendees.length > 0 ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4, maxWidth: 260 }}>
             {b.attendees.map((p) => (
               <Tooltip key={p.id} title={p.email}>
@@ -198,21 +210,26 @@ export default function MyBookingsPage() {
     {
       title: t.mine.checkIn,
       key: "checkin",
-      render: (_, b) => (
-        <CheckInButton
-          start={inOfficeTime(b.starts_at)}
-          now={now}
-          checkedIn={b.is_checked_in}
-          busy={checkingId === b.key}
-          onCheckIn={() => handleCheckIn(b)}
-        />
-      ),
+      render: (_, b) =>
+        b.organizer ? (
+          "—"
+        ) : (
+          <CheckInButton
+            start={inOfficeTime(b.starts_at)}
+            now={now}
+            checkedIn={b.is_checked_in}
+            busy={checkingId === b.key}
+            onCheckIn={() => handleCheckIn(b)}
+          />
+        ),
     },
     {
       title: t.mine.actions,
       key: "actions",
       render: (_, b) =>
-        b.series_id ? (
+        b.organizer ? (
+          "—"
+        ) : b.series_id ? (
           // O ședință dintr-o serie: doar aceasta sau toată seria
           <Popover
             trigger="click"

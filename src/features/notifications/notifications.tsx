@@ -13,6 +13,8 @@ import { fetchSeats } from "../../entities/seat/seatsApi";
 import { ApiError } from "../../shared/api/client";
 import CheckInButton from "../../entities/booking/CheckInButton";
 
+const sameEmail = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 export type NoticeKind = "booked" | "cancelled" | "reminder" | "checkin";
 
 /**
@@ -130,7 +132,7 @@ export function useNotifications(): NotificationsApi {
  * Când se deschide fereastra de check-in a unei rezervări (loc sau sală), apare o notificare cu butonul de confirmare.
  * Lista se cere la 30 de secunde; id-ul notificării e fix pentru rezervare, deci apare o singură dată.
  */
-function useCheckInNotices() {
+function useCheckInNotices(userEmail: string) {
   const { push } = useNotifications();
   const labels = useRef<{ seats: Record<number, string>; rooms: Record<number, string> } | null>(null);
 
@@ -159,7 +161,10 @@ function useCheckInNotices() {
           checkInState(inOfficeTime(startsAt), now, checkedIn) === "open";
 
         const dueSeats = seatBookings.filter((b) => isOpen(b.starts_at, b.is_checked_in));
-        const dueRooms = roomBookings.filter((b) => isOpen(b.starts_at, b.is_checked_in));
+        // Check-in-ul îl face doar organizatorul; ședințele la care e invitat nu-l privesc
+        const dueRooms = roomBookings.filter(
+          (b) => sameEmail(b.organizer.email, userEmail) && isOpen(b.starts_at, b.is_checked_in)
+        );
         if (cancelled || (dueSeats.length === 0 && dueRooms.length === 0)) return;
 
         const names = await loadLabels();
@@ -204,14 +209,14 @@ function useCheckInNotices() {
       cancelled = true;
       clearInterval(id);
     };
-  }, [push]);
+  }, [push, userEmail]);
 }
 
 /** La fiecare rezervare proprie de azi care nu s-a încheiat, apare o reamintire (o singură dată pe rezervare). */
 export function RemindersWatcher({ userEmail }: { userEmail: string }) {
   const { bookings } = useBookings();
   const { push } = useNotifications();
-  useCheckInNotices();
+  useCheckInNotices(userEmail);
 
   useEffect(() => {
     const now = new Date();

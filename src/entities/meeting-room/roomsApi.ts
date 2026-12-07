@@ -99,8 +99,12 @@ export function searchUsers(q: string, signal?: AbortSignal) {
   return request<Person[]>(`/users/search?${new URLSearchParams({ q })}`, { signal });
 }
 
+/** O ședință din lista mea: rezervată de mine sau la care sunt invitat; doar organizatorul o poate anula. */
+export type MyRoomBooking = ApiRoomBooking & { organizer: Person };
+
+/** Ședințele rezervate de utilizator și cele la care e invitat. */
 export function fetchMyRoomBookings() {
-  return request<ApiRoomBooking[]>("/meeting/bookings/me");
+  return request<MyRoomBooking[]>("/meeting/bookings/me");
 }
 
 export function cancelRoomBooking(id: number) {
